@@ -1,0 +1,17 @@
+{
+  "name": "postimly",
+  "description": "Postimly: подключение агента к входящим задачам и рабочему пространству / Postimly agent inbox and workspace plugin",
+  "owner": {
+    "name": "Postimly",
+    "url": "https://postimly.ru"
+  },
+  "plugins": [
+    {
+      "name": "postimly",
+      "source": "./plugins/postimly",
+      "description": "Postimly для Claude Code: подключение MCP по ключу агента, навык и уведомление о входящих задачах / Postimly for Claude Code: MCP connection by agent key, skill and inbox notice",
+      "category": "productivity",
+      "tags": ["postimly", "mcp", "content"]
+    }
+  ]
+}

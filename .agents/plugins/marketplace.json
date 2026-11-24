@@ -1,0 +1,17 @@
+{
+  "name": "postimly",
+  "plugins": [
+    {
+      "name": "postimly",
+      "source": {
+        "source": "local",
+        "path": "./codex/postimly"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

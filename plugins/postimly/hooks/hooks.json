@@ -1,0 +1,18 @@
+{
+  "description": "Postimly: перед обработкой сообщения спрашивает у сервера, ждут ли новые задачи во входящих. Пустой ответ означает, что ничего не добавляется. / Asks the Postimly server whether new inbox tasks wait; an empty answer adds nothing.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:postimly:postimly",
+            "tool": "postimly_inbox_notice",
+            "input": {},
+            "timeout": 8
+          }
+        ]
+      }
+    ]
+  }
+}

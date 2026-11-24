@@ -1,0 +1,118 @@
+# Postimly для агентов (плагин `postimly`)
+
+Плагин подключает Claude Code (и, вручную, Codex) к вашему рабочему пространству в [Postimly](https://postimly.ru) по **ключу агента** и помогает брать задачи из входящих: «Postimly: задача ABC-DEF» и «Postimly: проверь входящие».
+
+English summary is at the end of this file.
+
+## Что делает плагин
+
+- Подключает к Claude Code удалённый MCP-сервер `https://mcp.postimly.ru/mcp` с вашим ключом агента.
+- Добавляет навык `postimly`: он объясняет агенту порядок работы с входящими задачами (взять задачу, прочитать карточку, показать варианты вам, сохранить, проверить, дать ссылку). Сам метод написания текстов в плагине не лежит: он приходит с сервера внутри каждой карточки задачи.
+- Добавляет команду `/postimly:inbox`: проверить входящие.
+- Добавляет хук: когда вы отправляете сообщение, плагин спрашивает у сервера, ждут ли новые задачи. Если да, агент получает одну строку вроде «В Postimly ждут N задач» и сообщает вам об этом; если нет, ничего не добавляется. Для этого сервер должен поддерживать инструмент `postimly_inbox_notice`.
+
+## Чего плагин не делает
+
+- Не отправляет ничего никуда, кроме запросов к `mcp.postimly.ru` с вашим ключом. Нет телеметрии, нет сторонних серверов.
+- Не содержит программ и скриптов, которые запускаются на вашем компьютере (нет ни shell-, ни Node-скриптов), поэтому работает и на Windows без Git Bash.
+- Не будит простаивающий сеанс. Хук срабатывает только тогда, когда вы сами отправляете сообщение. Если сеанс открыт и вы ничего не пишете, агент о новых задачах не узнает: напишите «Postimly: проверь входящие».
+- Не публикует, не подключает аккаунты и не тратит деньги на платную генерацию. Ключ агента на это не рассчитан (см. ниже).
+
+## Что может утёкший ключ
+
+Ключ лежит у вас на компьютере: в Claude Code он хранится в системном хранилище учётных данных (на macOS это Keychain), а не в открытом файле настроек. Если ключ всё же попал к чужому человеку, он сможет только то, что разрешено ключам агента: читать и сохранять **ваш** контент в Postimly, работать с источниками и загружать файлы (в пределах прав, которые вы выбрали при создании ключа). Публиковать, подключать аккаунты и тратить деньги на платную генерацию ключом нельзя.
+
+**Как отозвать ключ:** Postimly → Настройки → MCP → «Ключ агента» → отозвать. После этого сервер сразу перестанет принимать ключ. Создайте новый и обновите его в плагине (`/plugin configure postimly@postimly`).
+
+## Требования
+
+- Claude Code **2.1.323 или новее** (в манифесте указан `engines`; хук типа `mcp_tool` появился в Claude Code ещё раньше, в 2.1.x). Проверка версии: `claude --version`.
+- Аккаунт Postimly и созданный ключ агента (Настройки → MCP → «Ключ агента»).
+- `git` на компьютере (Claude Code клонирует каталог из GitHub).
+- Для Codex: Codex CLI с поддержкой `codex plugin` (проверено по `--help` версии 0.170.0), подробности в [codex/postimly/README.md](codex/postimly/README.md).
+
+## Установка в Claude Code
+
+Замените `OWNER` на владельца репозитория.
+
+**Внутри сеанса:**
+
+```text
+/plugin marketplace add OWNER/postimly
+/plugin install postimly@postimly
+```
+
+Claude Code откроет окно настройки: вставьте ключ агента в поле «Ключ агента Postimly» (ввод скрыт). Затем, если нужно, выполните `/reload-plugins`.
+
+Одной командой (нужен Claude Code 2.1.275 или новее): `/plugin install postimly --marketplace OWNER/postimly`.
+
+**Из командной строки:**
+
+```bash
+claude plugin marketplace add OWNER/postimly
+claude plugin install postimly@postimly
+```
+
+Команда `claude plugin install` не спрашивает значения настроек. Ключ введите потом в сеансе: `/plugin configure postimly@postimly`.
+
+## Установка в Codex
+
+Коротко: плагин Codex даёт навык и (по желанию) хук, а MCP-сервер подключается вручную с ключом через переменную окружения. Полная инструкция: [codex/postimly/README.md](codex/postimly/README.md).
+
+```bash
+codex plugin marketplace add OWNER/postimly
+codex plugin add postimly@postimly
+```
+
+## Как проверить, что всё работает
+
+1. В сеансе Claude Code выполните `/mcp`. В списке должен быть сервер `plugin:postimly:postimly` со статусом «подключён».
+2. Выполните `/postimly:inbox`. Агент вызовет `postimly_get_agent_inbox` и покажет задачи или скажет, что их нет.
+3. Создайте в Postimly задачу кнопкой «Отправить агенту», скопируйте фразу «Postimly: задача ABC-DEF» и вставьте её агенту.
+4. Проверка хука: отправьте любое сообщение при ожидающей задаче. Агент должен упомянуть, что в Postimly ждут задачи. Подробные сведения о срабатывании хуков: `claude --debug`.
+
+## Как обновить
+
+Для сторонних каталогов автообновление в Claude Code по умолчанию **выключено**. Обновление вручную:
+
+```text
+/plugin marketplace update postimly
+```
+
+или из командной строки: `claude plugin update postimly@postimly`. Потом `/reload-plugins`. Автообновление включается в `/plugin` на вкладке Marketplaces (выберите каталог `postimly`). Что нового: [CHANGELOG.md](CHANGELOG.md).
+
+## Как удалить
+
+```bash
+claude plugin uninstall postimly@postimly
+claude plugin marketplace remove postimly
+```
+
+Удаление каталога убирает и его плагины. Затем отзовите ключ в Postimly (см. выше). Если ключ вам больше не нужен, это обязательный шаг: удаление плагина само ключ на сервере не отзывает.
+
+## Если что-то не работает
+
+- **«Подключение не удалось» (failed) у сервера `postimly`.** Ключ отвергнут: опечатка, срок истёк или ключ отозван. При ошибке заголовка Claude Code не переключается на вход через аккаунт (OAuth). Создайте новый ключ и введите его заново: `/plugin configure postimly@postimly`.
+- **Старый Claude Code.** Версии старше 2.1.323 не знают поле `engines` (оно игнорируется), но хуки типа `mcp_tool` могут отсутствовать совсем. Тогда уведомление в сообщениях не появится, а фразы «Postimly: задача …» и «Postimly: проверь входящие» и команда `/postimly:inbox` работают как раньше. Обновите Claude Code.
+- **Вы уже подключили Postimly через вход в аккаунт (OAuth).** Claude Code считает серверы с одинаковым адресом дубликатом и использует тот, у которого выше приоритет: подключённый вами вручную выигрывает у серверов плагинов. Тогда сервер плагина не запускается, и хук не находит `plugin:postimly:postimly`. Оставьте что-то одно: либо отключите ручное подключение (`claude mcp remove postimly`, затем при необходимости перезапустите сеанс), либо не ставьте плагин. Этот сценарий описан по документации Claude Code и в живом сеансе здесь не проверялся.
+- **Хук ничего не показывает.** Это нормально, если новых задач нет: сервер возвращает пустой текст. Хук никогда не блокирует ваше сообщение: при сбое или таймауте (8 секунд) сообщение уходит как обычно.
+- **Windows.** Хук не использует ни PowerShell, ни bash, поэтому дополнительных программ не нужно.
+
+## Лицензия и безопасность
+
+MIT, см. [LICENSE](LICENSE). О проблемах безопасности: [SECURITY.md](SECURITY.md).
+
+---
+
+## English summary
+
+`postimly` is a small public plugin for AI coding agents (Claude Code first, Codex second). It connects the agent to the Postimly MCP server (`https://mcp.postimly.ru/mcp`) with an **agent key**, ships a skill that handles the phrases `Postimly: задача <code>` and `Postimly: проверь входящие`, a `/postimly:inbox` command, and a `UserPromptSubmit` hook (type `mcp_tool`, tool `postimly_inbox_notice`) that adds one factual line when new tasks wait.
+
+- **Sends nothing except requests to mcp.postimly.ru with your key.** No telemetry, no scripts or binaries run on your machine.
+- **Key storage:** Claude Code keeps the key in the system credential store. A leaked key can read and save your own Postimly content, work with sources and upload files; it cannot publish, connect accounts or spend money on paid generation. Revoke it in Postimly: Settings, MCP, Agent key.
+- **Does not wake an idle session:** the hook runs only when you send a message.
+- **Requirements:** Claude Code 2.1.323 or newer; `git`.
+- **Install (Claude Code):** `/plugin marketplace add OWNER/postimly`, then `/plugin install postimly@postimly`; enter the key when prompted. **Codex:** see `codex/postimly/README.md`.
+- **Update:** third-party marketplaces do not auto-update by default; run `/plugin marketplace update postimly` or `claude plugin update postimly@postimly`.
+- **Remove:** `claude plugin uninstall postimly@postimly`, then revoke the key.
+- **Troubleshooting:** a rejected key shows as a failed connection (no OAuth fallback); if you already connected Postimly manually, the duplicate endpoint is resolved in favour of your manual server, so remove one of them.

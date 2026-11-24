@@ -1,0 +1,19 @@
+{
+  "description": "Postimly: перед обработкой сообщения спрашивает у сервера, ждут ли новые задачи во входящих. Пустой ответ ничего не добавляет. Требует MCP-сервер с именем postimly.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "postimly",
+            "tool": "postimly_inbox_notice",
+            "input": {},
+            "timeout": 8,
+            "statusMessage": "Postimly: проверяю входящие"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "postimly",
+  "displayName": "Postimly",
+  "version": "0.1.0",
+  "description": "Postimly: подключает Claude Code к вашему рабочему пространству и входящим задачам по ключу агента. / Connects Claude Code to your Postimly workspace and agent inbox with an agent key.",
+  "author": {
+    "name": "Postimly",
+    "url": "https://postimly.ru"
+  },
+  "homepage": "https://postimly.ru",
+  "repository": "https://github.com/OWNER/postimly",
+  "license": "MIT",
+  "keywords": ["postimly", "mcp", "inbox"],
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "userConfig": {
+    "agent_key": {
+      "type": "string",
+      "title": "Ключ агента Postimly",
+      "description": "Создайте ключ в Postimly: Настройки → MCP → «Ключ агента». Ключ показывается один раз, начинается с pmcp_k_. Не вставляйте его в чат.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}
