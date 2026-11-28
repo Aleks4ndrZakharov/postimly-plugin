@@ -1,0 +1,17 @@
+{
+  "name": "postimly",
+  "displayName": "Postimly",
+  "version": "0.1.0",
+  "description": "Подключает Antigravity к рабочему пространству и входящим задачам Postimly по ключу агента.",
+  "author": {
+    "name": "Postimly",
+    "url": "https://postimly.ru"
+  },
+  "homepage": "https://postimly.ru",
+  "repository": "https://github.com/Aleks4ndrZakharov/postimly-plugin",
+  "suggestedPrompts": [
+    "Postimly: проверь входящие",
+    "Покажи мои последние идеи и темы в Postimly",
+    "Postimly: задача ABC-DEF"
+  ]
+}

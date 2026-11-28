@@ -8,7 +8,7 @@
     "url": "https://postimly.ru"
   },
   "homepage": "https://postimly.ru",
-  "repository": "https://github.com/OWNER/postimly",
+  "repository": "https://github.com/Aleks4ndrZakharov/postimly-plugin",
   "license": "MIT",
   "keywords": ["postimly", "mcp", "inbox"],
   "engines": {

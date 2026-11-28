@@ -1,0 +1,11 @@
+{
+  "postimly-inbox-notice": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/inbox-notice.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

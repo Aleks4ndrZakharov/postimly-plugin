@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "postimly": {
+      "url": "https://mcp.postimly.ru/mcp",
+      "headers": {
+        "Authorization": "Bearer ${POSTIMLY_AGENT_KEY}"
+      }
+    }
+  }
+}
