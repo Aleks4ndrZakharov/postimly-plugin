@@ -16,8 +16,10 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const KEY_RE = /^pmcp_k_[A-Za-z0-9_-]{43}$/;
+const ELEVENLABS_KEY_RE = /^[A-Za-z0-9_.-]{16,200}$/;
 const MCP_URL = 'https://mcp.postimly.ru/mcp';
 const SIGNAL_URL = 'https://mcp.postimly.ru/inbox/signal';
+const ELEVENLABS_USER_URL = 'https://api.elevenlabs.io/v1/user';
 const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
 
 const { values } = parseArgs({
@@ -28,7 +30,11 @@ const { values } = parseArgs({
   },
 });
 
-const client = values.client === 'codex' ? 'codex' : 'antigravity';
+const client = values.client === 'codex'
+  ? 'codex'
+  : values.client === 'elevenlabs'
+    ? 'elevenlabs'
+    : 'antigravity';
 const timeoutSec = Math.max(30, Math.min(900, Number(values.timeout) || 300));
 const nonce = randomBytes(32).toString('hex');
 
@@ -111,14 +117,63 @@ function installForCodex(key) {
   };
 }
 
+async function verifyElevenLabsKey(key) {
+  try {
+    const res = await fetch(ELEVENLABS_USER_URL, {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        'xi-api-key': key,
+        Accept: 'application/json',
+      },
+    });
+    if (res.status === 200) return { ok: true };
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, error: 'Ключ ElevenLabs не принят сервером. Проверьте, что скопировали его полностью и у него есть доступ к Speech-to-Text.' };
+    }
+    return { ok: false, error: `Сервер ElevenLabs временно ответил кодом ${res.status}. Попробуйте через несколько секунд.` };
+  } catch {
+    return { ok: false, error: 'Не удалось связаться с api.elevenlabs.io. Проверьте интернет и попробуйте снова.' };
+  }
+}
+
+function installForElevenLabs(key) {
+  const keyDir = join(homedir(), '.postimly');
+  mkdirSync(keyDir, { recursive: true });
+  const keyPath = join(keyDir, 'elevenlabs-key');
+  writeFileSync(keyPath, key + '\n', { mode: 0o600 });
+  try { chmodSync(keyPath, 0o600); } catch { /* Windows */ }
+  return {
+    summary: 'API-ключ ElevenLabs проверен и сохранен локально в ~/.postimly/elevenlabs-key (права 600).',
+    nextStep: 'Закройте эту вкладку и вернитесь в чат агента — можно сразу запускать разбор видео.',
+  };
+}
+
 function renderHtml(clientName) {
+  const isElevenLabs = clientName === 'elevenlabs';
   const title = clientName === 'codex' ? 'Codex' : 'Antigravity';
+  const pageTitle = isElevenLabs ? 'Подключение ElevenLabs для Postimly' : `Подключение Postimly к ${title}`;
+  const heading = isElevenLabs ? 'Подключение ElevenLabs' : `Подключение Postimly к ${title}`;
+  const intro = isElevenLabs
+    ? 'Вставьте ваш API-ключ ElevenLabs для быстрой транскрибации видео. Ключ проверится напрямую на сервере ElevenLabs, сохранится только на вашем компьютере и не попадет в чат агента.'
+    : 'Вставьте ваш API-ключ Postimly. Ключ проверится напрямую на сервере Postimly, сохранится только на вашем компьютере и не попадет в чат агента.';
+  const fieldLabel = isElevenLabs ? 'API-ключ ElevenLabs' : 'API-ключ Postimly (начинается с pmcp_k_)';
+  const placeholder = isElevenLabs ? 'sk_...' : 'pmcp_k_...';
+  const submitLabel = isElevenLabs ? 'Сохранить ключ ElevenLabs' : 'Подключить Postimly';
+  const footer = isElevenLabs
+    ? 'Локальная одноразовая страница (127.0.0.1). После сохранения сервер автоматически выключится. Получить ключ можно в личном кабинете ElevenLabs → Developers → API Keys.'
+    : 'Локальная одноразовая страница (127.0.0.1). После сохранения сервер автоматически выключится. Получить ключ можно в Postimly → Настройки → MCP → «API-ключи Postimly».';
+  const keyPattern = isElevenLabs ? '^[A-Za-z0-9_.-]{16,200}$' : '^pmcp_k_[A-Za-z0-9_-]{43}$';
+  const formatError = isElevenLabs
+    ? 'Неверный формат ключа ElevenLabs. Проверьте, что вставили ключ без пробелов.'
+    : 'Неверный формат ключа. Ключ должен начинаться с pmcp_k_ и содержать 50 символов.';
   return `<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Подключение Postimly к ${title}</title>
+  <title>${pageTitle}</title>
   <style>
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
@@ -169,21 +224,24 @@ function renderHtml(clientName) {
 <body>
   <main class="card">
     <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Postimly</div>
-    <h1>Подключение Postimly к ${title}</h1>
-    <p class="muted">Вставьте ваш API-ключ Postimly. Ключ проверится напрямую на сервере Postimly, сохранится только на вашем компьютере и не попадет в чат агента.</p>
+    <h1>${heading}</h1>
+    <p class="muted">${intro}</p>
     <form id="form" autocomplete="off">
-      <label for="key">API-ключ Postimly (начинается с pmcp_k_)</label>
+      <label for="key">${fieldLabel}</label>
       <div class="field">
-        <input id="key" name="key" type="password" placeholder="pmcp_k_..." required spellcheck="false" autocomplete="off" />
+        <input id="key" name="key" type="password" placeholder="${placeholder}" required spellcheck="false" autocomplete="off" />
         <button type="button" class="toggle" id="toggle">Показать</button>
       </div>
-      <button type="submit" class="submit" id="btn">Подключить Postimly</button>
+      <button type="submit" class="submit" id="btn">${submitLabel}</button>
       <div id="msg" class="msg" role="status"></div>
     </form>
-    <p class="foot">Локальная одноразовая страница (127.0.0.1). После сохранения сервер автоматически выключится. Получить ключ можно в Postimly → Настройки → MCP → «API-ключи Postimly».</p>
+    <p class="foot">${footer}</p>
   </main>
   <script>
     const nonce = ${JSON.stringify(nonce)};
+    const keyRe = new RegExp(${JSON.stringify(keyPattern)});
+    const formatError = ${JSON.stringify(formatError)};
+    const submitLabel = ${JSON.stringify(submitLabel)};
     const form = document.getElementById('form');
     const input = document.getElementById('key');
     const btn = document.getElementById('btn');
@@ -199,9 +257,9 @@ function renderHtml(clientName) {
       const key = input.value.trim();
       msg.className = 'msg';
       msg.textContent = '';
-      if (!/^pmcp_k_[A-Za-z0-9_-]{43}$/.test(key)) {
+      if (!keyRe.test(key)) {
         msg.className = 'msg err';
-        msg.textContent = 'Неверный формат ключа. Ключ должен начинаться с pmcp_k_ и содержать 50 символов.';
+        msg.textContent = formatError;
         return;
       }
       btn.disabled = true;
@@ -217,7 +275,7 @@ function renderHtml(clientName) {
           msg.className = 'msg err';
           msg.textContent = data.error || 'Не удалось сохранить ключ.';
           btn.disabled = false;
-          btn.textContent = 'Подключить Postimly';
+          btn.textContent = submitLabel;
           return;
         }
         input.value = '';
@@ -230,7 +288,7 @@ function renderHtml(clientName) {
         msg.className = 'msg err';
         msg.textContent = 'Локальное окно настройки уже закрыто. Запустите настройку снова.';
         btn.disabled = false;
-        btn.textContent = 'Подключить Postimly';
+        btn.textContent = submitLabel;
       }
     });
   </script>
@@ -301,13 +359,14 @@ const server = createServer(async (req, res) => {
       return;
     }
     const key = typeof parsed?.key === 'string' ? parsed.key.trim() : '';
-    if (!KEY_RE.test(key)) {
+    const isElevenLabs = client === 'elevenlabs';
+    if (!(isElevenLabs ? ELEVENLABS_KEY_RE : KEY_RE).test(key)) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: false, error: 'Неверный формат API-ключа Postimly.' }));
+      res.end(JSON.stringify({ ok: false, error: isElevenLabs ? 'Неверный формат API-ключа ElevenLabs.' : 'Неверный формат API-ключа Postimly.' }));
       return;
     }
 
-    const check = await verifyKey(key);
+    const check = isElevenLabs ? await verifyElevenLabsKey(key) : await verifyKey(key);
     if (!check.ok) {
       res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: false, error: check.error }));
@@ -315,7 +374,11 @@ const server = createServer(async (req, res) => {
     }
 
     try {
-      const result = client === 'codex' ? installForCodex(key) : installForAntigravity(key);
+      const result = client === 'codex'
+        ? installForCodex(key)
+        : isElevenLabs
+          ? installForElevenLabs(key)
+          : installForAntigravity(key);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true, ...result }));
       process.stdout.write(`POSTIMLY_SETUP_OK client=${client} last4=${key.slice(-4)}\n`);
