@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One-time local browser setup wizard for Postimly MCP plugin (Antigravity / Codex).
+// One-time local browser setup wizard for Postimly MCP plugin (Antigravity / Codex / Claude Code).
 // Security invariants:
 // - Binds strictly to 127.0.0.1 on an ephemeral port with a 256-bit one-time CSRF token.
 // - Verifies the API key live against https://mcp.postimly.ru/inbox/signal before writing anything.
@@ -8,12 +8,13 @@
 
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { localSetup } from './setup-local.mjs';
 
 const KEY_RE = /^pmcp_k_[A-Za-z0-9_-]{43}$/;
 const ELEVENLABS_KEY_RE = /^[A-Za-z0-9_.-]{16,200}$/;
@@ -22,19 +23,30 @@ const SIGNAL_URL = 'https://mcp.postimly.ru/inbox/signal';
 const ELEVENLABS_USER_URL = 'https://api.elevenlabs.io/v1/user';
 const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
 
-const { values } = parseArgs({
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
   options: {
     client: { type: 'string', default: 'antigravity' },
     'no-open': { type: 'boolean', default: false },
     timeout: { type: 'string', default: '300' },
+    provider: { type: 'string' },
+    'install-runner': { type: 'boolean' },
+    'install-whisper': { type: 'boolean' },
   },
 });
 
-const client = values.client === 'codex'
-  ? 'codex'
-  : values.client === 'elevenlabs'
-    ? 'elevenlabs'
-    : 'antigravity';
+const client = values.client;
+if (!['codex', 'claude', 'antigravity', 'elevenlabs'].includes(client)) {
+  process.stderr.write('Укажите --client codex|claude|antigravity|elevenlabs.\n');
+  process.exit(2);
+}
+if (positionals.length === 1 && positionals[0] === 'local' && client !== 'elevenlabs') {
+  process.exit(await localSetup({ root: REPO_ROOT, values }));
+}
+if (positionals.length || values.provider || values['install-runner'] || values['install-whisper']) {
+  process.stderr.write('Команда диагностики: node setup.mjs local --client codex|claude|antigravity.\n');
+  process.exit(2);
+}
 const timeoutSec = Math.max(30, Math.min(900, Number(values.timeout) || 300));
 const nonce = randomBytes(32).toString('hex');
 
@@ -45,18 +57,69 @@ function equalSecret(a, b) {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-function openBrowser(url) {
+function openBrowser(url, onError) {
+  const executable = process.platform === 'darwin'
+    ? '/usr/bin/open'
+    : process.platform === 'win32' ? 'rundll32.exe' : 'xdg-open';
+  const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', url] : [url];
+  const child = spawn(executable, args, { stdio: 'ignore', detached: true });
+  child.once('error', onError);
+  child.once('exit', (code) => {
+    if (code !== 0) onError();
+  });
+  child.unref();
+}
+
+function protectWindowsPath(path) {
+  const script = [
+    '$ErrorActionPreference = "Stop"',
+    '$target = $env:POSTIMLY_SETUP_PRIVATE_PATH',
+    '$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().User',
+    '$acl = Get-Acl -LiteralPath $target',
+    '$acl.SetOwner($identity)',
+    '$acl.SetAccessRuleProtection($true, $false)',
+    'foreach ($entry in @($acl.Access)) { $acl.RemoveAccessRuleSpecific($entry) }',
+    '$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "Allow")',
+    '$acl.AddAccessRule($rule)',
+    'Set-Acl -LiteralPath $target -AclObject $acl',
+  ].join('\n');
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { ...process.env, POSTIMLY_SETUP_PRIVATE_PATH: path },
+    stdio: 'ignore',
+    timeout: 15_000,
+    windowsHide: true,
+  });
+  if (result.status !== 0) throw new Error('PRIVATE_ACL_UNAVAILABLE');
+}
+
+function writePrivateFile(destination, content) {
+  mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
+  const temporary = join(dirname(destination), `.postimly-${randomBytes(12).toString('hex')}`);
   try {
-    if (process.platform === 'darwin') {
-      spawn('/usr/bin/open', [url], { stdio: 'ignore', detached: true }).unref();
-    } else if (process.platform === 'win32') {
-      spawn('cmd', ['/c', 'start', '', url], { stdio: 'ignore', detached: true }).unref();
+    if (process.platform === 'win32') {
+      writeFileSync(temporary, '', { flag: 'wx' });
+      protectWindowsPath(temporary);
+      writeFileSync(temporary, content);
     } else {
-      spawn('xdg-open', [url], { stdio: 'ignore', detached: true }).unref();
+      writeFileSync(temporary, content, { mode: 0o600, flag: 'wx' });
     }
-  } catch {
-    // User can always click the printed localhost link.
+    renameSync(temporary, destination);
+  } finally {
+    rmSync(temporary, { force: true });
   }
+}
+
+function saveAgentKey(key) {
+  writeCredential('agent-key', key);
+}
+
+function writeCredential(name, key) {
+  const keyDir = join(homedir(), '.postimly');
+  mkdirSync(keyDir, { recursive: true, mode: 0o700 });
+  if (!lstatSync(keyDir).isDirectory()) throw new Error('PRIVATE_DIRECTORY_REQUIRED');
+  if (process.platform === 'win32') protectWindowsPath(keyDir);
+  else chmodSync(keyDir, 0o700);
+  writePrivateFile(join(keyDir, name), key + '\n');
 }
 
 async function verifyKey(key) {
@@ -83,7 +146,11 @@ function installForAntigravity(key) {
   const srcDir = join(REPO_ROOT, 'antigravity', 'postimly');
   const targetDir = join(homedir(), '.gemini', 'config', 'plugins', 'postimly');
   mkdirSync(targetDir, { recursive: true });
-  cpSync(srcDir, targetDir, { recursive: true, force: true });
+  cpSync(srcDir, targetDir, {
+    recursive: true,
+    force: true,
+    filter: (source) => source !== join(srcDir, 'mcp_config.json'),
+  });
 
   const mcpConfigPath = join(targetDir, 'mcp_config.json');
   const config = {
@@ -96,8 +163,8 @@ function installForAntigravity(key) {
       },
     },
   };
-  writeFileSync(mcpConfigPath, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-  try { chmodSync(mcpConfigPath, 0o600); } catch { /* Windows */ }
+  saveAgentKey(key);
+  writePrivateFile(mcpConfigPath, JSON.stringify(config, null, 2) + '\n');
   try { chmodSync(join(targetDir, 'hooks', 'inbox-notice.mjs'), 0o755); } catch { /* Windows */ }
   return {
     summary: 'Плагин Postimly и уведомления о входящих настроены для Antigravity.',
@@ -105,15 +172,13 @@ function installForAntigravity(key) {
   };
 }
 
-function installForCodex(key) {
-  const keyDir = join(homedir(), '.postimly');
-  mkdirSync(keyDir, { recursive: true });
-  const keyPath = join(keyDir, 'agent-key');
-  writeFileSync(keyPath, key + '\n', { mode: 0o600 });
-  try { chmodSync(keyPath, 0o600); } catch { /* Windows */ }
+function installForLocalRunner(key, profile) {
+  saveAgentKey(key);
   return {
     summary: 'API-ключ Postimly проверен и сохранен локально в ~/.postimly/agent-key (права 600).',
-    nextStep: 'Закройте эту вкладку и вернитесь в Codex — агент завершит подключение MCP.',
+    nextStep: profile === 'claude'
+      ? 'Закройте эту вкладку и вернитесь в Claude Code. Для MCP оставьте действующее подключение плагина.'
+      : 'Закройте эту вкладку и вернитесь в Codex. Для MCP оставьте действующее подключение.',
   };
 }
 
@@ -139,11 +204,7 @@ async function verifyElevenLabsKey(key) {
 }
 
 function installForElevenLabs(key) {
-  const keyDir = join(homedir(), '.postimly');
-  mkdirSync(keyDir, { recursive: true });
-  const keyPath = join(keyDir, 'elevenlabs-key');
-  writeFileSync(keyPath, key + '\n', { mode: 0o600 });
-  try { chmodSync(keyPath, 0o600); } catch { /* Windows */ }
+  writeCredential('elevenlabs-key', key);
   return {
     summary: 'API-ключ ElevenLabs проверен и сохранен локально в ~/.postimly/elevenlabs-key (права 600).',
     nextStep: 'Закройте эту вкладку и вернитесь в чат агента — можно сразу запускать разбор видео.',
@@ -152,7 +213,7 @@ function installForElevenLabs(key) {
 
 function renderHtml(clientName) {
   const isElevenLabs = clientName === 'elevenlabs';
-  const title = clientName === 'codex' ? 'Codex' : 'Antigravity';
+  const title = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' }[clientName];
   const pageTitle = isElevenLabs ? 'Подключение ElevenLabs для Postimly' : `Подключение Postimly к ${title}`;
   const heading = isElevenLabs ? 'Подключение ElevenLabs' : `Подключение Postimly к ${title}`;
   const intro = isElevenLabs
@@ -298,6 +359,7 @@ function renderHtml(clientName) {
 
 let expectedHost = '';
 let shutdownTimer = null;
+let activeSubmission = false;
 
 function closeSoon(server, exitCode) {
   if (shutdownTimer) clearTimeout(shutdownTimer);
@@ -366,24 +428,32 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (activeSubmission) {
+      res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'Мастер уже обрабатывает отправленный ключ.' }));
+      return;
+    }
+    activeSubmission = true;
     const check = isElevenLabs ? await verifyElevenLabsKey(key) : await verifyKey(key);
     if (!check.ok) {
+      activeSubmission = false;
       res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: false, error: check.error }));
       return;
     }
 
     try {
-      const result = client === 'codex'
-        ? installForCodex(key)
+      const result = client === 'antigravity'
+        ? installForAntigravity(key)
         : isElevenLabs
           ? installForElevenLabs(key)
-          : installForAntigravity(key);
+          : installForLocalRunner(key, client);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true, ...result }));
-      process.stdout.write(`POSTIMLY_SETUP_OK client=${client} last4=${key.slice(-4)}\n`);
+      process.stdout.write(`POSTIMLY_SETUP_OK client=${client}\n`);
       closeSoon(server, 0);
     } catch {
+      activeSubmission = false;
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: false, error: 'Не удалось сохранить конфигурацию плагина на диск.' }));
     }
@@ -399,8 +469,27 @@ server.listen(0, '127.0.0.1', () => {
   const port = typeof addr === 'object' && addr ? addr.port : 0;
   expectedHost = `127.0.0.1:${port}`;
   const setupUrl = `http://${expectedHost}/?t=${nonce}`;
-  process.stdout.write(`POSTIMLY_SETUP_URL ${setupUrl}\n`);
-  if (!values['no-open']) openBrowser(setupUrl);
+  const linkName = `setup-url-${randomBytes(8).toString('hex')}`;
+  const linkFile = join(homedir(), '.postimly', linkName);
+  const saveLink = () => {
+    try {
+      writeCredential(linkName, setupUrl);
+      process.stdout.write(`POSTIMLY_SETUP_BROWSER_LINK ${linkFile}\n`);
+    } catch {
+      process.stderr.write('POSTIMLY_SETUP_BROWSER_UNAVAILABLE\n');
+      closeSoon(server, 1);
+    }
+  };
+  server.once('close', () => {
+    if (savedLink) rmSync(linkFile, { force: true });
+  });
+  let savedLink = false;
+  const manualBrowser = () => {
+    savedLink = true;
+    saveLink();
+  };
+  if (values['no-open']) manualBrowser();
+  else openBrowser(setupUrl, manualBrowser);
   shutdownTimer = setTimeout(() => {
     process.stdout.write('POSTIMLY_SETUP_TIMEOUT\n');
     server.close(() => process.exit(1));

@@ -50,3 +50,8 @@ rm -rf /tmp/postimly-plugin
 
 - Отключить плагин можно на странице Customizations в Antigravity.
 - Удалить: `rm -rf ~/.gemini/config/plugins/postimly` и отозвать ключ в **Postimly → Настройки → MCP → «Ключи агента»**.
+
+## Локальная подготовка Reels
+
+Если Reel ещё не разобран, откройте workflow Postimly. Однократная установка и проверка помощника описаны в [общей инструкции](../../README.md#однократная-настройка-подготовки-reels). В команде проверки используйте `--client antigravity`.
+Мастер `node setup.mjs --client antigravity` сохраняет тот же проверенный ключ для плагина и раннера.
