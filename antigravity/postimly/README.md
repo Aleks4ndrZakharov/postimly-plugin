@@ -38,7 +38,7 @@ rm -rf /tmp/postimly-plugin
 
 Плагин подхватится автоматически на следующем ходе. Проверить статус MCP-сервера можно в Antigravity через меню **Additional Options (…) → MCP Servers** (или на странице Customizations).
 
-> **Примечание про заголовок авторизации:** если ваша сборка Antigravity не подставляет `${POSTIMLY_AGENT_KEY}` в `headers` внутри `mcp_config.json`, подставьте ключ локально в `~/.gemini/config/plugins/postimly/mcp_config.json` (файл хранится только на вашей машине, права `chmod 600`). Хук `hooks/inbox-notice.mjs` всегда читает `POSTIMLY_AGENT_KEY` из окружения.
+При штатной установке Antigravity запрашивает ключ в настройках самого плагина. Откройте Customizations → Postimly и включите плагин, чтобы появилось поле ключа. Действующую настройку через локальный мастер можно сохранить. Если локальному раннеру понадобится отдельный доступ, используйте мастер `node setup.mjs --client antigravity` или существующую локальную авторизацию Postimly.
 
 ## 3. Проверка
 

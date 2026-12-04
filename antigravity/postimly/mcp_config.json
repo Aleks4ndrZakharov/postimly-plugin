@@ -4,7 +4,15 @@
       "url": "https://mcp.postimly.ru/mcp",
       "headers": {
         "Authorization": "Bearer ${POSTIMLY_AGENT_KEY}"
-      }
+      },
+      "variables": [
+        {
+          "name": "POSTIMLY_AGENT_KEY",
+          "title": "Ключ агента Postimly",
+          "description": "Создайте ключ в Postimly: Настройки → MCP → Ключи агента. Вставьте его здесь, не в чат.",
+          "link": "https://app.postimly.ru/settings"
+        }
+      ]
     }
   }
 }
