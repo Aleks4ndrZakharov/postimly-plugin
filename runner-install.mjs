@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const runnerVersion = '1.0.0';
+export const runnerVersion = '1.0.1';
 const releases = 'https://github.com/Aleks4ndrZakharov/postimly-plugin/releases/download/';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const versionPattern = /^\d+\.\d+\.\d+$/;

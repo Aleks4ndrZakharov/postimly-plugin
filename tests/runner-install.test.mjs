@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installRunner, runnerStatus } from '../runner-install.mjs';
+import { installRunner, runnerStatus, runnerVersion } from '../runner-install.mjs';
 
 const names = ['src/reel-context-cli.mjs', 'src/reel-context-media.mjs', 'src/reel-context-local.mjs', 'src/cli-auth.mjs', 'native/keychain.swift'];
 const key = generateKeyPairSync('ed25519');
@@ -26,8 +26,8 @@ test('valid signed release installs and subsequent startup requires no network',
   t.after(() => rm(dir, { force: true, recursive: true }));
   const root = join(dir, 'runner');
   assert.deepEqual(await runnerStatus(root), { status: 'missing' });
-  const installed = await installRunner({ root, publicKey, fetcher: fetchWith(fixture('1.0.0')) });
-  assert.equal(await readFile(installed.entrypoint, 'utf8'), 'src/reel-context-cli.mjs1.0.0');
+  const installed = await installRunner({ root, publicKey, fetcher: fetchWith(fixture(runnerVersion)) });
+  assert.equal(await readFile(installed.entrypoint, 'utf8'), 'src/reel-context-cli.mjs' + runnerVersion);
   assert.deepEqual(await installRunner({ root, fetcher: () => assert.fail('warm setup requested network') }), installed);
 });
 
@@ -35,17 +35,17 @@ test('tampered releases and malformed signed archives preserve the last working 
   const dir = await mkdtemp(join(tmpdir(), 'postimly-installer-'));
   t.after(() => rm(dir, { force: true, recursive: true }));
   const root = join(dir, 'runner');
-  const installed = await installRunner({ root, publicKey, fetcher: fetchWith(fixture('1.0.0')) });
+  const installed = await installRunner({ root, publicKey, fetcher: fetchWith(fixture(runnerVersion)) });
   const cases = [
-    ['ARTIFACT_SIGNATURE_INVALID', { ...fixture('1.0.1'), archive: Buffer.from('{}') }],
-    ['ARTIFACT_CHECKSUM_INVALID', fixture('1.0.1', files => [{ ...files[0], sha256: '0'.repeat(64) }, ...files.slice(1)])],
-    ['INVALID_ARTIFACT', fixture('1.0.1', files => [{ ...files[0], name: '../escaped' }, ...files.slice(1)])],
+    ['ARTIFACT_SIGNATURE_INVALID', { ...fixture('1.0.2'), archive: Buffer.from('{}') }],
+    ['ARTIFACT_CHECKSUM_INVALID', fixture('1.0.2', files => [{ ...files[0], sha256: '0'.repeat(64) }, ...files.slice(1)])],
+    ['INVALID_ARTIFACT', fixture('1.0.2', files => [{ ...files[0], name: '../escaped' }, ...files.slice(1)])],
   ];
   for (const [code, data] of cases) {
-    await assert.rejects(installRunner({ root, version: '1.0.1', publicKey, fetcher: fetchWith(data) }), { code });
+    await assert.rejects(installRunner({ root, version: '1.0.2', publicKey, fetcher: fetchWith(data) }), { code });
     assert.deepEqual(await runnerStatus(root), installed);
   }
-  assert.deepEqual(await runnerStatus(root, '1.0.1'), { status: 'missing' });
+  assert.deepEqual(await runnerStatus(root, '1.0.2'), { status: 'missing' });
 });
 
 test('the real standalone build installs and launches without a checkout or credentials', {

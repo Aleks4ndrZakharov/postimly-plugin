@@ -1,7 +1,7 @@
 {
   "name": "postimly",
   "displayName": "Postimly",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Postimly: подключает Claude Code к вашему рабочему пространству и входящим задачам по ключу агента. / Connects Claude Code to your Postimly workspace and agent inbox with an agent key.",
   "author": {
     "name": "Postimly",

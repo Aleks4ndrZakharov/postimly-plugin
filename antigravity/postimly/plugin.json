@@ -1,7 +1,7 @@
 {
   "name": "postimly",
   "displayName": "Postimly",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Подключает Antigravity к рабочему пространству и входящим задачам Postimly по ключу агента.",
   "author": {
     "name": "Postimly",
