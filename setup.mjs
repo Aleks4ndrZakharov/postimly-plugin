@@ -31,6 +31,7 @@ const { values, positionals } = parseArgs({
     timeout: { type: 'string', default: '300' },
     provider: { type: 'string' },
     'install-runner': { type: 'boolean' },
+    'repair-runner': { type: 'boolean' },
     'install-whisper': { type: 'boolean' },
   },
 });
@@ -43,7 +44,7 @@ if (!['codex', 'claude', 'antigravity', 'elevenlabs'].includes(client)) {
 if (positionals.length === 1 && positionals[0] === 'local' && client !== 'elevenlabs') {
   process.exit(await localSetup({ root: REPO_ROOT, values }));
 }
-if (positionals.length || values.provider || values['install-runner'] || values['install-whisper']) {
+if (positionals.length || values.provider || values['install-runner'] || values['repair-runner'] || values['install-whisper']) {
   process.stderr.write('Команда диагностики: node setup.mjs local --client codex|claude|antigravity.\n');
   process.exit(2);
 }

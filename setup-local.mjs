@@ -108,6 +108,11 @@ export async function localSetup({
     return 2;
   }
 
+  if (values['install-runner'] && values['repair-runner']) {
+    emit({ status: 'error', code: 'SELECT_RUNNER_INSTALL_OR_REPAIR' });
+    return 2;
+  }
+
   const status = { status: 'blocked', client, provider, checks: {}, next: [] };
   const { checks, next } = status;
   const recipes = systemRecipes(platform);
@@ -119,10 +124,11 @@ export async function localSetup({
   }
 
   const installer = join(root, 'runner-install.mjs');
-  const installerCommand = values['install-runner'] ? 'install' : 'status';
+  const installerArgs = values['repair-runner'] ? ['install', '--repair']
+    : values['install-runner'] ? ['install'] : ['status'];
   const installerResult = existsSync(installer)
-    ? jsonOutput(execute(process.execPath, [installer, installerCommand],
-      values['install-runner'] ? INSTALL_TIMEOUT : CHECK_TIMEOUT))
+    ? jsonOutput(execute(process.execPath, [installer, ...installerArgs],
+      installerArgs[0] === 'install' ? INSTALL_TIMEOUT : CHECK_TIMEOUT))
     : null;
   checks.runner = installerResult?.status === 'ready' && typeof installerResult.entrypoint === 'string'
     ? 'ready'
@@ -139,6 +145,12 @@ export async function localSetup({
     return jsonOutput(result);
   };
   let readiness = installed ? doctor() : null;
+  if (installed && readiness?.status !== 'doctor') {
+    checks.runner = 'RUNNER_EXECUTION_FAILED';
+    next.push('Раннер установлен, но не запускается. После согласия повторите команду с --repair-runner для проверки подписи и повторной установки только раннера.');
+    emit(status);
+    return 1;
+  }
   for (const executable of ['ffmpeg', 'ffprobe']) {
     if (installed) {
       checks[executable] = readiness?.dependencies?.[executable]?.ready === true ? 'ready' : 'missing';
@@ -190,7 +202,6 @@ export async function localSetup({
     if (provider === 'elevenlabs' && readiness?.dependencies?.elevenlabs?.ready === false) {
       next.push('Для ключа транскрибации откройте node setup.mjs --client elevenlabs.');
     }
-    if (readiness?.status !== 'doctor') next.push('Не удалось выполнить локальную проверку раннера. Проверьте установку.');
   }
 
   emit(status);

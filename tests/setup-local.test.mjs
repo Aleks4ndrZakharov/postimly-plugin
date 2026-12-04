@@ -169,3 +169,21 @@ test('Antigravity wizard writes the same verified key to both destinations in a 
   assert.equal(readdirSync(dotDir).some((name) => name.startsWith('setup-url-')), false);
   assert.equal(stdout.includes(key) || stdout.includes(url.searchParams.get('t')) || stdout.includes('last4='), false);
 });
+
+test('a broken runner calls for a signed repair without guessing that media tools are missing', async (t) => {
+  const { options, calls, output } = fixture(t, 'elevenlabs');
+  const normal = options.execute;
+  options.execute = (program, args, ...rest) => args[1] === 'doctor'
+    ? result(1, { status: 'error' })
+    : normal(program, args, ...rest);
+  assert.equal(await localSetup(options), 1);
+  assert.equal(output[0].checks.runner, 'RUNNER_EXECUTION_FAILED');
+  assert.equal(output[0].checks.ffmpeg, undefined);
+  assert.equal(output[0].next.some(step => step.includes('--repair-runner')), true);
+  assert.equal(calls.some(([, args]) => args.includes('install')), false);
+
+  options.execute = normal;
+  options.values['repair-runner'] = true;
+  assert.equal(await localSetup(options), 0);
+  assert.deepEqual(calls[1][1].slice(1), ['install', '--repair']);
+});
