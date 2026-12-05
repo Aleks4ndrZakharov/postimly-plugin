@@ -1,6 +1,6 @@
 {
   "name": "postimly",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "description": "Postimly: навык для входящих задач агента. MCP-сервер подключается вручную. / Skill for the Postimly agent inbox; the MCP server is connected manually.",
   "author": {
     "name": "Postimly",
