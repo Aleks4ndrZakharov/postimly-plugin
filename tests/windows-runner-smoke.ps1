@@ -1,0 +1,92 @@
+$ErrorActionPreference = 'Stop'
+
+if ($env:OS -ne 'Windows_NT') {
+  throw 'This smoke test requires Windows.'
+}
+
+function Assert-True($condition, [string]$message) {
+  if (-not $condition) {
+    throw $message
+  }
+}
+
+function Set-FixtureAcl([string]$path, [bool]$publicRead = $false) {
+  $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+  $everyone = New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')
+  $acl = Get-Acl -LiteralPath $path
+  $acl.SetOwner($user)
+  $acl.SetAccessRuleProtection($true, $false)
+  foreach ($rule in @($acl.Access)) {
+    $acl.RemoveAccessRuleSpecific($rule)
+  }
+  $ownerRule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, 'FullControl', 'Allow')
+  $acl.AddAccessRule($ownerRule)
+  if ($publicRead) {
+    $readerRule = New-Object System.Security.AccessControl.FileSystemAccessRule($everyone, 'Read', 'Allow')
+    $acl.AddAccessRule($readerRule)
+  }
+  Set-Acl -LiteralPath $path -AclObject $acl
+}
+
+function Get-Doctor([string]$runner) {
+  $output = & node $runner doctor --provider elevenlabs --profile codex
+  Assert-True ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) 'Runner doctor did not execute.'
+  Assert-True ($output -notmatch 'runner-fixture|pmcp_k_') 'Runner output included a fixture credential.'
+  $report = $output | ConvertFrom-Json
+  Assert-True ($report.status -eq 'doctor' -and $report.version -eq '1.0.1') 'Runner doctor returned unexpected status or version.'
+  return $report
+}
+
+$envKeys = @('USERPROFILE', 'HOME', 'ELEVENLABS_API_KEY', 'POSTIMLY_AGENT_KEY')
+$original = @{}
+foreach ($name in $envKeys) {
+  $original[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
+$homeFixture = Join-Path ([System.IO.Path]::GetTempPath()) ('postimly Windows smoke ' + [guid]::NewGuid())
+try {
+  New-Item -ItemType Directory -Path $homeFixture | Out-Null
+  $env:USERPROFILE = $homeFixture
+  $env:HOME = $homeFixture
+  Remove-Item Env:ELEVENLABS_API_KEY, Env:POSTIMLY_AGENT_KEY -ErrorAction SilentlyContinue
+  Assert-True ((& node -p "require('node:os').homedir()") -eq $homeFixture) 'The runner home was not isolated.'
+
+  $installer = Join-Path $PSScriptRoot '../runner-install.mjs'
+  $output = & node $installer install
+  Assert-True ($LASTEXITCODE -eq 0) 'Signed public runner installation failed.'
+  $install = $output | ConvertFrom-Json
+  Assert-True ($install.status -eq 'ready' -and $install.version -eq '1.0.1') 'Unexpected signed runner install result.'
+  $runner = $install.entrypoint
+  Assert-True ($runner.StartsWith($homeFixture + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) 'Runner was installed outside the fixture home.'
+
+  $credentials = Join-Path $homeFixture '.postimly'
+  $speechFile = Join-Path $credentials 'elevenlabs-key'
+  $agentFile = Join-Path $credentials 'agent-key'
+  Set-FixtureAcl $credentials
+  Set-Content -LiteralPath $speechFile -Value 'runner-fixture-local' -Encoding Ascii
+  Set-Content -LiteralPath $agentFile -Value ('pmcp_k_' + ('a' * 43)) -Encoding Ascii
+  Set-FixtureAcl $speechFile
+  Set-FixtureAcl $agentFile
+
+  $report = Get-Doctor $runner
+  Assert-True ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'local_file') 'Owner-only Windows ElevenLabs file was not accepted.'
+  Assert-True ($report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'local_file') 'Owner-only Postimly key file was not accepted.'
+
+  Set-FixtureAcl $speechFile $true
+  Set-FixtureAcl $agentFile $true
+  $report = Get-Doctor $runner
+  Assert-True (-not $report.dependencies.elevenlabs.ready) 'ElevenLabs file with Everyone read access was accepted.'
+  Assert-True ($report.postimly.status -eq 'missing') 'Postimly key file with Everyone read access was accepted.'
+
+  $env:ELEVENLABS_API_KEY = 'runner-fixture-env'
+  $env:POSTIMLY_AGENT_KEY = 'pmcp_k_' + ('b' * 43)
+  $report = Get-Doctor $runner
+  Assert-True ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'environment') 'ElevenLabs environment value was not accepted.'
+  Assert-True ($report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'environment') 'Postimly environment value was not accepted.'
+
+  'PASS Windows: installed signed public runner 1.0.1, verified real ACL acceptance and rejection, checked environment keys.'
+} finally {
+  foreach ($name in $envKeys) {
+    [Environment]::SetEnvironmentVariable($name, $original[$name], 'Process')
+  }
+  Remove-Item -LiteralPath $homeFixture -Recurse -Force -ErrorAction SilentlyContinue
+}

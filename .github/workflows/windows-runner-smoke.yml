@@ -1,0 +1,49 @@
+name: Windows Reel runner smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/reel-runner-windows-qa]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise the published runner and Windows ACLs
+        shell: powershell
+        run: ./tests/windows-runner-smoke.ps1
+      - name: Check for an existing WSL distribution
+        if: always()
+        shell: powershell
+        run: |
+          $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+          if (-not $wsl) {
+            'WSL unavailable on this runner.' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          $detected = $false
+          foreach ($distribution in @('Ubuntu', 'Ubuntu-24.04', 'Ubuntu-22.04', 'Debian')) {
+            & $wsl.Source --distribution $distribution --exec /bin/sh -c 'test -r /etc/os-release' *> $null
+            if ($LASTEXITCODE -eq 0) {
+              "WSL can start the existing $distribution distribution. This job tests the local runner on Windows." |
+                Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              $detected = $true
+              break
+            }
+          }
+          if (-not $detected) {
+            'WSL has no startable Ubuntu or Debian distribution on this runner. WSL execution was skipped.' |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+          exit 0
