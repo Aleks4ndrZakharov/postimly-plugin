@@ -1,0 +1,41 @@
+name: Windows Reel runner smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise the published runner and Windows ACLs
+        shell: powershell
+        run: ./tests/windows-runner-smoke.ps1
+      - name: Transcribe synthetic speech in Ubuntu-24.04 under WSL
+        if: always()
+        timeout-minutes: 20
+        shell: powershell
+        run: |
+          $wsl = Get-Command wsl.exe -ErrorAction Stop
+          $distribution = 'Ubuntu-24.04'
+          & $wsl.Source --distribution $distribution --user root --exec /bin/sh -c 'test -r /etc/os-release' *> $null
+          if ($LASTEXITCODE -ne 0) {
+            & $wsl.Source --install --distribution $distribution --no-launch --web-download *> $null
+            if ($LASTEXITCODE -ne 0) {
+              Write-Output 'WSL_RESULT=installation_failed'
+              exit 1
+            }
+          }
+          Write-Output 'WSL_RESULT=starting_transcription'
+          $env:WSLENV = 'GITHUB_ACTIONS'
+          & $wsl.Source --distribution $distribution --user root --cd "$env:GITHUB_WORKSPACE" --exec /bin/bash tests/wsl-whisper-smoke.sh
+          exit $LASTEXITCODE

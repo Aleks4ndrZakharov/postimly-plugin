@@ -1,0 +1,1 @@
+tests/wsl-whisper-smoke.sh text eol=lf
