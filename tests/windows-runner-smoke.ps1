@@ -29,7 +29,8 @@ function Set-FixtureAcl([string]$path, [bool]$publicRead = $false) {
 }
 
 function Get-Doctor([string]$runner) {
-  $output = & node $runner doctor --provider elevenlabs --profile codex
+  $lines = & node $runner doctor --provider elevenlabs --profile codex
+  $output = $lines -join [Environment]::NewLine
   Assert-True ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) 'Runner doctor did not execute.'
   Assert-True ($output -notmatch 'runner-fixture|pmcp_k_') 'Runner output included a fixture credential.'
   $report = $output | ConvertFrom-Json
@@ -58,6 +59,15 @@ try {
   $runner = $install.entrypoint
   Assert-True ($runner.StartsWith($homeFixture + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) 'Runner was installed outside the fixture home.'
 
+  $env:ELEVENLABS_API_KEY = 'runner-fixture-env'
+  $env:POSTIMLY_AGENT_KEY = 'pmcp_k_' + ('b' * 43)
+  $report = Get-Doctor $runner
+  Assert-True ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'environment') 'ElevenLabs environment value was not accepted.'
+  Assert-True ($report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'environment') 'Postimly environment value was not accepted.'
+
+  Write-Output 'ENV_KEY_PATH=passed'
+  Remove-Item Env:ELEVENLABS_API_KEY, Env:POSTIMLY_AGENT_KEY
+
   $credentials = Join-Path $homeFixture '.postimly'
   $speechFile = Join-Path $credentials 'elevenlabs-key'
   $agentFile = Join-Path $credentials 'agent-key'
@@ -68,6 +78,13 @@ try {
   Set-FixtureAcl $agentFile
 
   $report = Get-Doctor $runner
+  if (-not ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'local_file' -and
+      $report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'local_file')) {
+    $speechStatus = if ($report.dependencies.elevenlabs.ready) { 'available' } else { 'missing' }
+    $agentStatus = if ($report.postimly.status -eq 'configured') { 'configured' } else { 'unconfigured' }
+    Write-Output "Unexpected runner credential status. ElevenLabs=$speechStatus Postimly=$agentStatus"
+    & node (Join-Path $PSScriptRoot 'windows-runner-diagnostics.mjs') $credentials $speechFile $agentFile
+  }
   Assert-True ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'local_file') 'Owner-only Windows ElevenLabs file was not accepted.'
   Assert-True ($report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'local_file') 'Owner-only Postimly key file was not accepted.'
 
@@ -76,12 +93,6 @@ try {
   $report = Get-Doctor $runner
   Assert-True (-not $report.dependencies.elevenlabs.ready) 'ElevenLabs file with Everyone read access was accepted.'
   Assert-True ($report.postimly.status -eq 'missing') 'Postimly key file with Everyone read access was accepted.'
-
-  $env:ELEVENLABS_API_KEY = 'runner-fixture-env'
-  $env:POSTIMLY_AGENT_KEY = 'pmcp_k_' + ('b' * 43)
-  $report = Get-Doctor $runner
-  Assert-True ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'environment') 'ElevenLabs environment value was not accepted.'
-  Assert-True ($report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'environment') 'Postimly environment value was not accepted.'
 
   'PASS Windows: installed signed public runner 1.0.1, verified real ACL acceptance and rejection, checked environment keys.'
 } finally {

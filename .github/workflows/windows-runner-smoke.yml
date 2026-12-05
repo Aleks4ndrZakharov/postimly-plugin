@@ -26,8 +26,19 @@ jobs:
         if: always()
         shell: powershell
         run: |
+          foreach ($feature in @('Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform')) {
+            $state = 'unavailable'
+            try {
+              $candidate = (Get-WindowsOptionalFeature -Online -FeatureName $feature -ErrorAction Stop).State.ToString()
+              if ($candidate -in @('Enabled', 'Disabled', 'EnablePending', 'DisablePending', 'DisabledWithPayloadRemoved')) {
+                $state = $candidate
+              }
+            } catch {}
+            Write-Output "WSL_FEATURE $feature=$state"
+          }
           $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
           if (-not $wsl) {
+            Write-Output 'WSL_RESULT=unavailable'
             'WSL unavailable on this runner.' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             exit 0
           }
@@ -35,14 +46,18 @@ jobs:
           $detected = $false
           foreach ($distribution in @('Ubuntu', 'Ubuntu-24.04', 'Ubuntu-22.04', 'Debian')) {
             & $wsl.Source --distribution $distribution --exec /bin/sh -c 'test -r /etc/os-release' *> $null
-            if ($LASTEXITCODE -eq 0) {
+            $distroExit = $LASTEXITCODE
+            Write-Output "WSL_DISTRIBUTION $distribution exit=$distroExit"
+            if ($distroExit -eq 0) {
               "WSL can start the existing $distribution distribution. This job tests the local runner on Windows." |
                 Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              Write-Output 'WSL_RESULT=available'
               $detected = $true
               break
             }
           }
           if (-not $detected) {
+            Write-Output 'WSL_RESULT=not_startable'
             'WSL has no startable Ubuntu or Debian distribution on this runner. WSL execution was skipped.' |
               Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           }
