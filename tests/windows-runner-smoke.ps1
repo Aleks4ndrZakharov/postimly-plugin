@@ -77,6 +77,11 @@ try {
   Set-FixtureAcl $speechFile
   Set-FixtureAcl $agentFile
 
+  $candidate = Join-Path $PSScriptRoot 'windows-reel-context-local.candidate.mjs'
+  if (Test-Path -LiteralPath $candidate) {
+    Copy-Item -LiteralPath $candidate -Destination (Join-Path (Split-Path $runner) 'reel-context-local.mjs') -Force
+    Write-Output 'ACL_CANDIDATE=direct_dotnet'
+  }
   $report = Get-Doctor $runner
   if (-not ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'local_file' -and
       $report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'local_file')) {
