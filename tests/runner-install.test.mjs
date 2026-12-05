@@ -35,17 +35,18 @@ test('tampered releases and malformed signed archives preserve the last working 
   const dir = await mkdtemp(join(tmpdir(), 'postimly-installer-'));
   t.after(() => rm(dir, { force: true, recursive: true }));
   const root = join(dir, 'runner');
-  const installed = await installRunner({ root, publicKey, fetcher: fetchWith(fixture(runnerVersion)) });
+  const previousVersion = '1.0.0';
+  const installed = await installRunner({ root, version: previousVersion, publicKey, fetcher: fetchWith(fixture(previousVersion)) });
   const cases = [
-    ['ARTIFACT_SIGNATURE_INVALID', { ...fixture('1.0.2'), archive: Buffer.from('{}') }],
-    ['ARTIFACT_CHECKSUM_INVALID', fixture('1.0.2', files => [{ ...files[0], sha256: '0'.repeat(64) }, ...files.slice(1)])],
-    ['INVALID_ARTIFACT', fixture('1.0.2', files => [{ ...files[0], name: '../escaped' }, ...files.slice(1)])],
+    ['ARTIFACT_SIGNATURE_INVALID', { ...fixture(runnerVersion), archive: Buffer.from('{}') }],
+    ['ARTIFACT_CHECKSUM_INVALID', fixture(runnerVersion, files => [{ ...files[0], sha256: '0'.repeat(64) }, ...files.slice(1)])],
+    ['INVALID_ARTIFACT', fixture(runnerVersion, files => [{ ...files[0], name: '../escaped' }, ...files.slice(1)])],
   ];
   for (const [code, data] of cases) {
-    await assert.rejects(installRunner({ root, version: '1.0.2', publicKey, fetcher: fetchWith(data) }), { code });
-    assert.deepEqual(await runnerStatus(root), installed);
+    await assert.rejects(installRunner({ root, publicKey, fetcher: fetchWith(data) }), { code });
+    assert.deepEqual(await runnerStatus(root, previousVersion), installed);
   }
-  assert.deepEqual(await runnerStatus(root, '1.0.2'), { status: 'missing' });
+  assert.deepEqual(await runnerStatus(root), { status: 'missing' });
 });
 
 test('the real standalone build installs and launches without a checkout or credentials', {
