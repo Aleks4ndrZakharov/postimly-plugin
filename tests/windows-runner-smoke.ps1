@@ -106,3 +106,5 @@ try {
   }
   Remove-Item -LiteralPath $homeFixture -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+exit 0

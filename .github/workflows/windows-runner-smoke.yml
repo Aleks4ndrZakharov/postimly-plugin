@@ -11,7 +11,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,53 +22,22 @@ jobs:
       - name: Exercise the published runner and Windows ACLs
         shell: powershell
         run: ./tests/windows-runner-smoke.ps1
-      - name: Check for an existing WSL distribution
+      - name: Transcribe synthetic speech in Ubuntu-24.04 under WSL
         if: always()
+        timeout-minutes: 20
         shell: powershell
         run: |
-          $enabledFeatures = 0
-          foreach ($feature in @('Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform')) {
-            $state = 'unavailable'
-            try {
-              $candidate = (Get-WindowsOptionalFeature -Online -FeatureName $feature -ErrorAction Stop).State.ToString()
-              if ($candidate -in @('Enabled', 'Disabled', 'EnablePending', 'DisablePending', 'DisabledWithPayloadRemoved')) {
-                $state = $candidate
-              }
-            } catch {}
-            Write-Output "WSL_FEATURE $feature=$state"
-            if ($state -eq 'Enabled') { $enabledFeatures++ }
-          }
-          $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
-          if (-not $wsl) {
-            Write-Output 'WSL_RESULT=unavailable'
-            'WSL unavailable on this runner.' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            exit 0
-          }
-
-          $detected = $false
-          foreach ($distribution in @('Ubuntu', 'Ubuntu-24.04', 'Ubuntu-22.04', 'Debian')) {
-            & $wsl.Source --distribution $distribution --exec /bin/sh -c 'test -r /etc/os-release' *> $null
-            $distroExit = $LASTEXITCODE
-            Write-Output "WSL_DISTRIBUTION $distribution exit=$distroExit"
-            if ($distroExit -eq 0) {
-              "WSL can start the existing $distribution distribution. This job tests the local runner on Windows." |
-                Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-              Write-Output 'WSL_RESULT=available'
-              $detected = $true
-              break
+          $wsl = Get-Command wsl.exe -ErrorAction Stop
+          $distribution = 'Ubuntu-24.04'
+          & $wsl.Source --distribution $distribution --user root --exec /bin/sh -c 'test -r /etc/os-release' *> $null
+          if ($LASTEXITCODE -ne 0) {
+            & $wsl.Source --install --distribution $distribution --no-launch --web-download *> $null
+            if ($LASTEXITCODE -ne 0) {
+              Write-Output 'WSL_RESULT=installation_failed'
+              exit 1
             }
           }
-          if (-not $detected -and $enabledFeatures -eq 2) {
-            & $wsl.Source --install --distribution Ubuntu --no-launch --web-download *> $null
-            Write-Output "WSL_INSTALL_EXIT=$LASTEXITCODE"
-            & $wsl.Source --distribution Ubuntu --user root --exec /bin/sh -c 'test -r /etc/os-release' *> $null
-            $detected = $LASTEXITCODE -eq 0
-            Write-Output "WSL_UBUNTU_START_EXIT=$LASTEXITCODE"
-            if ($detected) { Write-Output 'WSL_RESULT=available' }
-          }
-          if (-not $detected) {
-            Write-Output 'WSL_RESULT=not_startable'
-            'WSL has no startable Ubuntu or Debian distribution on this runner. WSL execution was skipped.' |
-              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          }
-          exit 0
+          Write-Output 'WSL_RESULT=starting_transcription'
+          $env:WSLENV = 'GITHUB_ACTIONS'
+          & $wsl.Source --distribution $distribution --user root --cd "$env:GITHUB_WORKSPACE" --exec /bin/bash tests/wsl-whisper-smoke.sh
+          exit $LASTEXITCODE
