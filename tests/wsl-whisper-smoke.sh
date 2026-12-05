@@ -27,13 +27,15 @@ printf '%s  %s\n' f4cb75bb036f0d0eddf6b79d9596df1aaab9ddccd6a20bf489be5abe9467e8
 tar -xJf "$work/$node_name.tar.xz" -C "$work"
 export PATH="$work/$node_name/bin:$PATH"
 
+expected_version="$(node --input-type=module -e 'import { runnerVersion } from "./runner-install.mjs"; process.stdout.write(runnerVersion);')"
+[[ "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 runner_info="$(node runner-install.mjs install)"
 runner_entry="$(node -e '
   const result = JSON.parse(process.argv[1]);
-  if (result.status !== "ready" || result.version !== "1.0.2") process.exit(1);
+  if (result.status !== "ready" || result.version !== process.argv[2]) process.exit(1);
   process.stdout.write(result.entrypoint);
-' "$runner_info")"
-echo 'WSL_SIGNED_RUNNER=1.0.2'
+' "$runner_info" "$expected_version")"
+printf 'WSL_SIGNED_RUNNER=%s\n' "$expected_version"
 
 whisper_root="$HOME/.postimly/whisper"
 python3 -m venv "$whisper_root/venv"
@@ -51,19 +53,28 @@ espeak-ng -v en-us -s 135 -w "$work/input.wav" 'This is a test. This is a test o
 ffmpeg -nostdin -v error -f lavfi -i 'color=c=blue:s=160x90:r=25' -i "$work/input.wav" \
   -c:v mpeg4 -c:a aac -shortest "$work/input.mp4"
 
-node "$runner_entry" doctor --provider whisper --profile codex > "$work/doctor.json"
-OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 timeout 240 node --input-type=module - "$runner_entry" "$work" <<'JS'
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 node "$runner_entry" doctor --provider whisper --profile codex > "$work/doctor-cold.json"
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 node "$runner_entry" doctor --provider whisper --profile codex > "$work/doctor-warm.json"
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 timeout 240 node --input-type=module - "$runner_entry" "$work" "$expected_version" <<'JS'
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [entrypoint, work] = process.argv.slice(2);
+const [entrypoint, work, expectedVersion] = process.argv.slice(2);
 const { probeMedia, transcribe } = await import(pathToFileURL(path.join(path.dirname(entrypoint), 'reel-context-media.mjs')));
-const checks = JSON.parse(await readFile(path.join(work, 'doctor.json'), 'utf8'));
-assert.equal(checks.version, '1.0.2');
-assert.equal(checks.ready, true);
-assert.equal(checks.provider, 'whisper');
+const readDoctor = async (stage) => JSON.parse(await readFile(path.join(work, `doctor-${stage}.json`), 'utf8'));
+const coldChecks = await readDoctor('cold');
+const checks = await readDoctor('warm');
+for (const report of [coldChecks, checks]) {
+  assert.equal(report.status, 'doctor');
+  assert.equal(report.version, expectedVersion);
+  assert.equal(report.ready, true);
+  assert.equal(report.provider, 'whisper');
+}
+assert.equal(coldChecks.cached, false);
+assert.equal(checks.cached, true);
+console.log('WSL_DOCTOR_CACHE=passed');
 assert.match(checks.whisper, /\.postimly\/whisper\/venv\/bin\/whisper$/);
 assert.match(checks.modelPath, /\.postimly\/whisper\/models\/small\.pt$/);
 
