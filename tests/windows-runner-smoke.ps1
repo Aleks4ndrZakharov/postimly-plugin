@@ -34,7 +34,7 @@ function Get-Doctor([string]$runner) {
   Assert-True ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) 'Runner doctor did not execute.'
   Assert-True ($output -notmatch 'runner-fixture|pmcp_k_') 'Runner output included a fixture credential.'
   $report = $output | ConvertFrom-Json
-  Assert-True ($report.status -eq 'doctor' -and $report.version -eq '1.0.1') 'Runner doctor returned unexpected status or version.'
+  Assert-True ($report.status -eq 'doctor' -and $report.version -eq '1.0.2') 'Runner doctor returned unexpected status or version.'
   return $report
 }
 
@@ -55,7 +55,7 @@ try {
   $output = & node $installer install
   Assert-True ($LASTEXITCODE -eq 0) 'Signed public runner installation failed.'
   $install = $output | ConvertFrom-Json
-  Assert-True ($install.status -eq 'ready' -and $install.version -eq '1.0.1') 'Unexpected signed runner install result.'
+  Assert-True ($install.status -eq 'ready' -and $install.version -eq '1.0.2') 'Unexpected signed runner install result.'
   $runner = $install.entrypoint
   Assert-True ($runner.StartsWith($homeFixture + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) 'Runner was installed outside the fixture home.'
 
@@ -77,11 +77,6 @@ try {
   Set-FixtureAcl $speechFile
   Set-FixtureAcl $agentFile
 
-  $candidate = Join-Path $PSScriptRoot 'windows-reel-context-local.candidate.mjs'
-  if (Test-Path -LiteralPath $candidate) {
-    Copy-Item -LiteralPath $candidate -Destination (Join-Path (Split-Path $runner) 'reel-context-local.mjs') -Force
-    Write-Output 'ACL_CANDIDATE=direct_dotnet'
-  }
   $report = Get-Doctor $runner
   if (-not ($report.dependencies.elevenlabs.ready -and $report.dependencies.elevenlabs.source -eq 'local_file' -and
       $report.postimly.status -eq 'configured' -and $report.postimly.source -eq 'local_file')) {
@@ -99,7 +94,7 @@ try {
   Assert-True (-not $report.dependencies.elevenlabs.ready) 'ElevenLabs file with Everyone read access was accepted.'
   Assert-True ($report.postimly.status -eq 'missing') 'Postimly key file with Everyone read access was accepted.'
 
-  'PASS Windows: installed signed public runner 1.0.1, verified real ACL acceptance and rejection, checked environment keys.'
+  'PASS Windows: installed signed public runner 1.0.2, verified real ACL acceptance and rejection, checked environment keys.'
 } finally {
   foreach ($name in $envKeys) {
     [Environment]::SetEnvironmentVariable($name, $original[$name], 'Process')

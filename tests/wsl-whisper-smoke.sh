@@ -30,10 +30,10 @@ export PATH="$work/$node_name/bin:$PATH"
 runner_info="$(node runner-install.mjs install)"
 runner_entry="$(node -e '
   const result = JSON.parse(process.argv[1]);
-  if (result.status !== "ready" || result.version !== "1.0.1") process.exit(1);
+  if (result.status !== "ready" || result.version !== "1.0.2") process.exit(1);
   process.stdout.write(result.entrypoint);
 ' "$runner_info")"
-echo 'WSL_SIGNED_RUNNER=1.0.1'
+echo 'WSL_SIGNED_RUNNER=1.0.2'
 
 whisper_root="$HOME/.postimly/whisper"
 python3 -m venv "$whisper_root/venv"
@@ -61,7 +61,7 @@ import { pathToFileURL } from 'node:url';
 const [entrypoint, work] = process.argv.slice(2);
 const { probeMedia, transcribe } = await import(pathToFileURL(path.join(path.dirname(entrypoint), 'reel-context-media.mjs')));
 const checks = JSON.parse(await readFile(path.join(work, 'doctor.json'), 'utf8'));
-assert.equal(checks.version, '1.0.1');
+assert.equal(checks.version, '1.0.2');
 assert.equal(checks.ready, true);
 assert.equal(checks.provider, 'whisper');
 assert.match(checks.whisper, /\.postimly\/whisper\/venv\/bin\/whisper$/);
