@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- Навыки Codex, Claude Code и Antigravity следуют актуальному Postimly MCP при просмотре и подтверждении публикаций Instagram, Threads и X в чате.
+
 ## 1.0.5
 
 - Codex, Antigravity и Claude Code сверяют правила с актуальным Postimly MCP перед задачей.

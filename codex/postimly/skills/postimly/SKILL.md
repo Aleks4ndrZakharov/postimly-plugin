@@ -1,9 +1,9 @@
 ---
 name: postimly
-description: Работа с входящими задачами Postimly через MCP-сервер postimly. Use when the user message is "Postimly: задача <код>", "Postimly: проверь входящие", when the user asks to check the Postimly inbox or mentions Postimly, or when a hook line says that tasks are waiting in Postimly.
+description: Входящие задачи и публикации Postimly через MCP. Use for publication previews, user confirmation, and status in chat. Use when the user message is "Postimly: задача <код>", "Postimly: проверь входящие", when the user asks to check the Postimly inbox or mentions Postimly, or when a hook line says that tasks are waiting in Postimly.
 ---
 
-# Postimly: входящие задачи
+# Postimly: задачи и публикации
 
 Инструменты Postimly приходят с MCP-сервером `postimly`, который пользователь подключил в Codex вручную (см. README этого каталога). Подробный метод работы над каждой задачей приходит с сервера внутри карточки задачи; здесь только порядок действий. Отвечай на языке пользователя. Если инструментов `postimly_*` нет, скажи, что MCP-сервер `postimly` не подключен, и отправь к README.
 
@@ -42,6 +42,14 @@ description: Работа с входящими задачами Postimly чер
 ## Актуальные инструкции
 
 Этот файл устанавливается вместе с плагином. Перед задачей Postimly получи текущие `postimly_get_capabilities` и `postimly_get_workflow`. Для задач Inbox также прочитай карточку, которую вернул `postimly_claim_agent_task`. Правила, доступность операций и ограничения Postimly определяются сервером. Если локальное описание или предыдущий ответ устарели, используй текущий серверный сценарий. Если инструкция сервера недоступна, сообщи об этом, прежде чем продолжать работу, которая от неё зависит.
+
+## Публикация из чата
+
+1. Прочитай `postimly_get_capabilities` и `postimly_get_workflow` с `workflow=publication`. Для Instagram, Threads и X запускай согласование в чате только при `approvalMode=chat` для полученного предпросмотра. Если делегированное выполнение недоступно, сообщи причину и оставь черновик. Существующие разрешения подключения сохраняются.
+2. Покажи полный текст публикации или всю ветку Threads, точный аккаунт и время. Для каждого элемента `reviewMedia` вызови `postimly_get_publication_review_media` с ID и отпечатком этого предпросмотра. Покажи все изображения, обложку и воспроизводимые видео в порядке предпросмотра. Если текущий чат скрывает вложение или не воспроизводит видео, оставь черновик.
+3. Дождись отдельного явного сообщения пользователя «Подтверждаю публикацию» или другого однозначного согласия с показанной версией. Передай `postimly_execute_action` тот же ID, отпечаток и квитанции в порядке индексов. Для текста передай `reviewReceipts: []`. После правок или истечения срока следуй инструкции MCP по обновлению предпросмотра и получи отдельное согласие на новую версию.
+
+Схема действует для отправки публикаций в Instagram, Threads и X. Для TikTok и других действий следуй режиму согласования, который вернул сервер.
 
 ## Сохранение картинок карусели
 
