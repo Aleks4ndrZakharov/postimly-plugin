@@ -126,7 +126,7 @@ rm -rf /tmp/postimly-plugin
 
 ## Как обновить
 
-Рабочие правила Postimly выдаёт MCP через `postimly_get_capabilities`, `postimly_get_workflow` и карточки Inbox. Они обновляются на сервере. Установленная копия плагина содержит подсказки для входа в workflow и интеграцию с IDE. Обновление сервера не переписывает локальные файлы плагина, а повторное подключение MCP может понадобиться для обновления списка инструментов.
+Рабочие правила Postimly выдаёт MCP через `postimly_get_capabilities`, `postimly_get_workflow` и карточки Inbox. Они обновляются на сервере. Установленная копия плагина содержит подсказки для входа в workflow и интеграцию с IDE. Обновление сервера не переписывает локальные файлы плагина. Если Postimly подключен в ChatGPT напрямую как MCP-сервер и изменился список, описание или параметры инструментов, откройте существующее подключение в разделе **Plugins**, нажмите **Refresh** («Обновить») и начните новый чат. Удалять, перепривязывать подключение или заново выдавать доступ не нужно. Для [опубликованного плагина](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata) действует отдельный процесс обновления.
 
 В Codex обновите каталог Postimly в менеджере плагинов и переустановите или обновите плагин из каталога. В Antigravity при ручной установке замените файлы плагина свежей копией из `main` по [инструкции установки](antigravity/postimly/README.md), сохранив существующую авторизацию. Для Claude Code используйте команды ниже.
 
@@ -171,5 +171,6 @@ MIT, см. [LICENSE](LICENSE). О проблемах безопасности: [
 - **Requirements:** Claude Code 2.1.323 or newer; `git`.
 - **Install (Claude Code):** `/plugin marketplace add OWNER/postimly`, then `/plugin install postimly@postimly`; enter the key when prompted. **Codex:** see `codex/postimly/README.md`.
 - **Update:** third-party marketplaces do not auto-update by default; run `/plugin marketplace update postimly` or `claude plugin update postimly@postimly`.
+- **Direct MCP connection in ChatGPT:** when tool names, descriptions, or schemas change, select **Refresh** on the existing connection and start a new chat. Do not remove or reconnect it just to refresh its tools.
 - **Remove:** `claude plugin uninstall postimly@postimly`, then revoke the key.
 - **Troubleshooting:** a rejected key shows as a failed connection (no OAuth fallback); if you already connected Postimly manually, the duplicate endpoint is resolved in favour of your manual server, so remove one of them.
